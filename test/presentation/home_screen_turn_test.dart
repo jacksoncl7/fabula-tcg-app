@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:fabula_tcg_app/presentation/components/rotatable_player_zone.dart';
 import 'package:fabula_tcg_app/presentation/screens/home_screen.dart';
 
 void main() {
@@ -107,6 +108,97 @@ void main() {
       expect(find.text('TURNO 1'), findsOneWidget);
       expect(find.text('J1'), findsOneWidget);
       expect(find.text('Passar p/ J2'), findsOneWidget);
+    });
+  });
+
+  group('HomeScreen Layout Mode Toggle', () {
+    testWidgets(
+        'toggles between face-to-face (middle toolbar) and side-by-side (top toolbar)',
+        (tester) async {
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+
+      // Default face-to-face layout: J2 (top, rotated) -> Toolbar -> J1 (bottom)
+      final j2CenterBefore = tester.getCenter(find.text('Jogador 2'));
+      final toolbarCenterBefore = tester.getCenter(find.text('TURNO 1'));
+      final j1CenterBefore = tester.getCenter(find.text('Jogador 1'));
+
+      expect(j2CenterBefore.dy, lessThan(toolbarCenterBefore.dy));
+      expect(toolbarCenterBefore.dy, lessThan(j1CenterBefore.dy));
+
+      final rotatedZonesBefore = tester
+          .widgetList<RotatablePlayerZone>(find.byType(RotatablePlayerZone))
+          .toList();
+      expect(rotatedZonesBefore.where((z) => z.isRotated).length, 1);
+
+      // Tap side-by-side layout toggle button
+      final toSideBySideBtn = find.byIcon(Icons.view_column_outlined);
+      expect(toSideBySideBtn, findsOneWidget);
+      await tester.tap(toSideBySideBtn);
+      await tester.pumpAndSettle();
+
+      // Side-by-side layout: Toolbar at top, J1 left and J2 right, none rotated
+      final toolbarCenterAfter = tester.getCenter(find.text('TURNO 1'));
+      final j1CenterAfter = tester.getCenter(find.text('Jogador 1'));
+      final j2CenterAfter = tester.getCenter(find.text('Jogador 2'));
+
+      expect(toolbarCenterAfter.dy, lessThan(j1CenterAfter.dy));
+      expect(toolbarCenterAfter.dy, lessThan(j2CenterAfter.dy));
+      expect(j1CenterAfter.dx, lessThan(j2CenterAfter.dx));
+
+      final rotatedZonesAfter = tester
+          .widgetList<RotatablePlayerZone>(find.byType(RotatablePlayerZone))
+          .toList();
+      expect(rotatedZonesAfter.where((z) => z.isRotated), isEmpty);
+
+      // Tap toggle button again to return to face-to-face
+      final toFaceToFaceBtn = find.byIcon(Icons.view_agenda_outlined);
+      expect(toFaceToFaceBtn, findsOneWidget);
+      await tester.tap(toFaceToFaceBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getCenter(find.text('Jogador 2')).dy,
+        lessThan(tester.getCenter(find.text('TURNO 1')).dy),
+      );
+      expect(
+        tester.getCenter(find.text('TURNO 1')).dy,
+        lessThan(tester.getCenter(find.text('Jogador 1')).dy),
+      );
+    });
+
+    testWidgets(
+        'side-by-side layout renders without overflow on narrow mobile viewport',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.view_column_outlined));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'side-by-side layout renders without overflow on desktop web viewport',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.view_column_outlined));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -14,6 +14,7 @@ void main() {
     test('initial state has default values', () {
       expect(notifier.state.themeMode, ThemeMode.dark);
       expect(notifier.state.displayMode, AccessibilityDisplayMode.standard);
+      expect(notifier.state.layoutMode, TableLayoutMode.faceToFace);
       expect(notifier.state.isStreamModeActive, isFalse);
       expect(notifier.state.isWakelockEnabled, isTrue);
     });
@@ -26,6 +27,19 @@ void main() {
     test('setDisplayMode updates accessibility mode', () {
       notifier.setDisplayMode(AccessibilityDisplayMode.highContrast);
       expect(notifier.state.displayMode, AccessibilityDisplayMode.highContrast);
+    });
+
+    test('setLayoutMode updates table layout mode', () {
+      notifier.setLayoutMode(TableLayoutMode.sideBySide);
+      expect(notifier.state.layoutMode, TableLayoutMode.sideBySide);
+    });
+
+    test('toggleLayoutMode alternates between faceToFace and sideBySide', () {
+      expect(notifier.state.layoutMode, TableLayoutMode.faceToFace);
+      notifier.toggleLayoutMode();
+      expect(notifier.state.layoutMode, TableLayoutMode.sideBySide);
+      notifier.toggleLayoutMode();
+      expect(notifier.state.layoutMode, TableLayoutMode.faceToFace);
     });
 
     test('toggleStreamMode flips stream mode flag', () {
