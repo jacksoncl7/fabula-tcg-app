@@ -201,4 +201,104 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('HomeScreen Single-Player Control Mode', () {
+    testWidgets(
+        'shows confirmation dialog before toggling modes and resets to Turn 1 in both directions',
+        (tester) async {
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+
+      // Advance match to TURNO 2 and spend 1 resource from P1
+      await tester.tap(find.text('Passar p/ J2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Passar p/ J1'));
+      await tester.pumpAndSettle();
+      expect(find.text('TURNO 2'), findsOneWidget);
+
+      // Tap single-player toggle button -> opens confirmation dialog
+      await tester.tap(find.byIcon(Icons.person_outline));
+      await tester.pumpAndSettle();
+      expect(find.text('Modo de Controle Individual'), findsOneWidget);
+
+      // Cancel keeps 2-player mode and TURNO 2
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.text('TURNO 2'), findsOneWidget);
+      expect(find.text('Jogador 2'), findsOneWidget);
+
+      // Tap again and Confirm -> switches to single-player, resets to TURNO 1
+      await tester.tap(find.byIcon(Icons.person_outline));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('TURNO 1'), findsOneWidget);
+      expect(find.text('Jogador 1'), findsOneWidget);
+      expect(find.text('Jogador 2'), findsNothing);
+      expect(find.text('Próximo Turno'), findsOneWidget);
+      expect(find.byIcon(Icons.view_column_outlined), findsNothing);
+      expect(find.byIcon(Icons.view_agenda_outlined), findsNothing);
+
+      // Toolbar is at the top above Jogador 1 and Jogador 1 is not rotated
+      expect(
+        tester.getCenter(find.text('TURNO 1')).dy,
+        lessThan(tester.getCenter(find.text('Jogador 1')).dy),
+      );
+      final zonesInSinglePlayer = tester
+          .widgetList<RotatablePlayerZone>(find.byType(RotatablePlayerZone))
+          .toList();
+      expect(zonesInSinglePlayer.length, 1);
+      expect(zonesInSinglePlayer.single.isRotated, isFalse);
+
+      // Advance turn in single-player mode -> goes directly to TURNO 2 (4 / 4)
+      await tester.tap(find.text('Próximo Turno'));
+      await tester.pumpAndSettle();
+      expect(find.text('TURNO 2'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text(' / 4'), findsOneWidget);
+
+      // Tap button to return to 2-player mode -> opens validation dialog
+      await tester.tap(find.byIcon(Icons.group_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Modo de 2 Jogadores'), findsOneWidget);
+
+      // Cancel preserves single-player mode and TURNO 2
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.text('TURNO 2'), findsOneWidget);
+      expect(find.text('Jogador 2'), findsNothing);
+
+      // Confirm returns to 2-player mode, resets to TURNO 1 and 2 / 2 resources
+      await tester.tap(find.byIcon(Icons.group_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('TURNO 1'), findsOneWidget);
+      expect(find.text('Passar p/ J2'), findsOneWidget);
+      expect(find.text('Jogador 1'), findsOneWidget);
+      expect(find.text('Jogador 2'), findsOneWidget);
+      expect(find.byIcon(Icons.view_column_outlined), findsOneWidget);
+    });
+
+    testWidgets(
+        'narrow mobile viewport renders without overflow with all toolbar actions',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byIcon(Icons.person_outline));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

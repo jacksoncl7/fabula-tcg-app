@@ -10,6 +10,7 @@ import 'package:fabula_tcg_app/core/theme/fabula_typography.dart';
 import 'package:fabula_tcg_app/core/theme/widgets/fabula_card.dart';
 import 'package:fabula_tcg_app/core/theme/widgets/fabula_gradient_button.dart';
 import 'package:fabula_tcg_app/core/utils/player_id.dart';
+import 'package:fabula_tcg_app/domain/entities/match_state.dart';
 import 'package:fabula_tcg_app/domain/entities/resource_state.dart';
 import 'package:fabula_tcg_app/domain/entities/territory_state.dart';
 import 'package:fabula_tcg_app/domain/rules/resource_rules.dart';
@@ -35,32 +36,78 @@ void _safeDo(BuildContext context, void Function() action) {
   }
 }
 
-/// Confirmation dialog for restarting the match.
-Future<void> _showResetConfirmDialog(
-    BuildContext context, WidgetRef ref) async {
+/// Shared confirmation dialog helper for actions that reset the match state.
+Future<bool> _confirmDestructiveMatchAction(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  Color confirmColor = FabulaColors.error,
+}) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Reiniciar Partida'),
-      content: const Text(
-        'Deseja reiniciar a partida? Todos os recursos, turnos e bases voltarão ao estado inicial.',
-      ),
+      title: Text(title),
+      content: Text(message),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
           child: const Text('Cancelar'),
         ),
         ElevatedButton(
-          style: ElevatedButton.styleFrom(backgroundColor: FabulaColors.error),
+          style: ElevatedButton.styleFrom(backgroundColor: confirmColor),
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Reiniciar', style: TextStyle(color: Colors.white)),
+          child: Text(
+            confirmLabel,
+            style: const TextStyle(color: Colors.white),
+          ),
         ),
       ],
     ),
   );
+  return confirmed == true;
+}
 
-  if (confirmed == true) {
+/// Confirmation dialog for restarting the match.
+Future<void> _showResetConfirmDialog(
+    BuildContext context, WidgetRef ref) async {
+  final confirmed = await _confirmDestructiveMatchAction(
+    context,
+    title: 'Reiniciar Partida',
+    message:
+        'Deseja reiniciar a partida? Todos os recursos, turnos e bases voltarão ao estado inicial.',
+    confirmLabel: 'Reiniciar',
+  );
+
+  if (confirmed) {
     ref.read(matchProvider.notifier).resetMatch(
+          p1Resource: ref.read(player1ResourceProvider.notifier),
+          p2Resource: ref.read(player2ResourceProvider.notifier),
+          p1Territory: ref.read(player1TerritoryProvider.notifier),
+          p2Territory: ref.read(player2TerritoryProvider.notifier),
+        );
+  }
+}
+
+/// Confirmation dialog before switching between 2-player and 1-player mode.
+Future<void> _showToggleControlModeConfirmDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool isSinglePlayer,
+}) async {
+  final confirmed = await _confirmDestructiveMatchAction(
+    context,
+    title:
+        isSinglePlayer ? 'Modo de 2 Jogadores' : 'Modo de Controle Individual',
+    message: isSinglePlayer
+        ? 'Ao voltar para o modo de 2 jogadores, a partida voltará ao Turno 1 e todos os recursos e bases serão zerados. Deseja continuar?'
+        : 'Ao mudar para o modo de 1 jogador, a partida voltará ao Turno 1 e todos os recursos e bases serão zerados. Deseja continuar?',
+    confirmLabel: 'Confirmar',
+    confirmColor: FabulaColors.blue,
+  );
+
+  if (confirmed) {
+    ref.read(matchProvider.notifier).toggleControlMode(
           p1Resource: ref.read(player1ResourceProvider.notifier),
           p2Resource: ref.read(player2ResourceProvider.notifier),
           p1Territory: ref.read(player1TerritoryProvider.notifier),
@@ -83,19 +130,21 @@ class HomeScreen extends ConsumerWidget {
     final ergonomics = ref.watch(ergonomicsProvider);
 
     final isP1Active = match.activePlayer == const PlayerId('player_1');
+    final isSinglePlayer = match.controlMode == MatchControlMode.singlePlayer;
     final isSideBySide = ergonomics.layoutMode == TableLayoutMode.sideBySide;
 
     final toolbar = _MatchToolbar(
       turnNumber: match.turnNumber,
       isP1Active: isP1Active,
       isSideBySide: isSideBySide,
+      isSinglePlayer: isSinglePlayer,
     );
 
     final player1Zone = _buildPlayerZone(
       context: context,
       ref: ref,
       title: 'Jogador 1',
-      isActive: isP1Active,
+      isActive: isSinglePlayer || isP1Active,
       isRotated: false,
       accentColor: FabulaColors.blue,
       resource: p1,
@@ -121,37 +170,47 @@ class HomeScreen extends ConsumerWidget {
       isStreamMode: ergonomics.isStreamModeActive,
     );
 
+    final Widget bodyContent;
+    if (isSinglePlayer) {
+      bodyContent = Column(
+        children: [
+          toolbar,
+          Expanded(child: player1Zone),
+        ],
+      );
+    } else if (isSideBySide) {
+      bodyContent = Column(
+        children: [
+          toolbar,
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: player1Zone),
+                const VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: FabulaColors.border,
+                ),
+                Expanded(child: player2Zone),
+              ],
+            ),
+          ),
+        ],
+      );
+    } else {
+      bodyContent = Column(
+        children: [
+          Expanded(child: player2Zone),
+          toolbar,
+          Expanded(child: player1Zone),
+        ],
+      );
+    }
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: isSideBySide
-            ? Column(
-                children: [
-                  toolbar,
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: player1Zone),
-                        const VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          color: FabulaColors.border,
-                        ),
-                        Expanded(child: player2Zone),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                children: [
-                  Expanded(child: player2Zone),
-                  toolbar,
-                  Expanded(child: player1Zone),
-                ],
-              ),
-      ),
+      body: SafeArea(child: bodyContent),
     );
   }
 
@@ -210,14 +269,20 @@ class _MatchToolbar extends ConsumerWidget {
     required this.turnNumber,
     required this.isP1Active,
     required this.isSideBySide,
+    required this.isSinglePlayer,
   });
 
   final int turnNumber;
   final bool isP1Active;
   final bool isSideBySide;
+  final bool isSinglePlayer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isTopToolbar = isSideBySide || isSinglePlayer;
+    final activeAccent =
+        (isSinglePlayer || isP1Active) ? FabulaColors.blue : FabulaColors.red;
+
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: FabulaTokens.space12,
@@ -225,7 +290,7 @@ class _MatchToolbar extends ConsumerWidget {
       ),
       decoration: BoxDecoration(
         color: FabulaColors.surfaceOverlay,
-        border: isSideBySide
+        border: isTopToolbar
             ? const Border(
                 bottom: BorderSide(color: FabulaColors.border, width: 1),
               )
@@ -241,6 +306,7 @@ class _MatchToolbar extends ConsumerWidget {
             icon: const Icon(Icons.restart_alt),
             tooltip: 'Reiniciar Partida',
             color: FabulaColors.textSecondary,
+            visualDensity: VisualDensity.compact,
             onPressed: () => _showResetConfirmDialog(context, ref),
           ),
 
@@ -261,9 +327,7 @@ class _MatchToolbar extends ConsumerWidget {
                       borderRadius:
                           BorderRadius.circular(FabulaTokens.radiusSm),
                       border: Border.all(
-                        color:
-                            (isP1Active ? FabulaColors.blue : FabulaColors.red)
-                                .withValues(alpha: 0.5),
+                        color: activeAccent.withValues(alpha: 0.5),
                       ),
                     ),
                     child: Row(
@@ -277,27 +341,25 @@ class _MatchToolbar extends ConsumerWidget {
                             letterSpacing: 1.0,
                           ),
                         ),
-                        const SizedBox(width: FabulaTokens.space8),
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isP1Active
-                                ? FabulaColors.blue
-                                : FabulaColors.red,
+                        if (!isSinglePlayer) ...[
+                          const SizedBox(width: FabulaTokens.space8),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: activeAccent,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: FabulaTokens.space4),
-                        Text(
-                          isP1Active ? 'J1' : 'J2',
-                          style: FabulaTypography.caption.copyWith(
-                            color: isP1Active
-                                ? FabulaColors.blue
-                                : FabulaColors.red,
-                            fontWeight: FontWeight.bold,
+                          const SizedBox(width: FabulaTokens.space4),
+                          Text(
+                            isP1Active ? 'J1' : 'J2',
+                            style: FabulaTypography.caption.copyWith(
+                              color: activeAccent,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -314,15 +376,16 @@ class _MatchToolbar extends ConsumerWidget {
                     },
                     icon: const Icon(Icons.arrow_forward, size: 16),
                     label: Text(
-                      isP1Active ? 'Passar p/ J2' : 'Passar p/ J1',
+                      isSinglePlayer
+                          ? 'Próximo Turno'
+                          : (isP1Active ? 'Passar p/ J2' : 'Passar p/ J1'),
                       style: FabulaTypography.caption.copyWith(
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          isP1Active ? FabulaColors.blue : FabulaColors.red,
+                      backgroundColor: activeAccent,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         horizontal: FabulaTokens.space12,
@@ -341,29 +404,51 @@ class _MatchToolbar extends ConsumerWidget {
             ),
           ),
 
-          // Layout toggle & Tabletop Accessibility settings
+          // Control mode toggle, Layout toggle & Tabletop Accessibility settings
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
                 icon: Icon(
-                  isSideBySide
-                      ? Icons.view_agenda_outlined
-                      : Icons.view_column_outlined,
+                  isSinglePlayer ? Icons.group_outlined : Icons.person_outline,
                 ),
-                tooltip:
-                    isSideBySide ? 'Modo Frente a Frente' : 'Modo Lado a Lado',
-                color: isSideBySide
+                tooltip: isSinglePlayer ? 'Modo 2 Jogadores' : 'Modo 1 Jogador',
+                color: isSinglePlayer
                     ? FabulaColors.blue
                     : FabulaColors.textSecondary,
+                visualDensity: VisualDensity.compact,
                 onPressed: () {
                   HapticFeedback.selectionClick();
-                  ref.read(ergonomicsProvider.notifier).toggleLayoutMode();
+                  _showToggleControlModeConfirmDialog(
+                    context,
+                    ref,
+                    isSinglePlayer: isSinglePlayer,
+                  );
                 },
               ),
+              if (!isSinglePlayer)
+                IconButton(
+                  icon: Icon(
+                    isSideBySide
+                        ? Icons.view_agenda_outlined
+                        : Icons.view_column_outlined,
+                  ),
+                  tooltip: isSideBySide
+                      ? 'Modo Frente a Frente'
+                      : 'Modo Lado a Lado',
+                  color: isSideBySide
+                      ? FabulaColors.blue
+                      : FabulaColors.textSecondary,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    ref.read(ergonomicsProvider.notifier).toggleLayoutMode();
+                  },
+                ),
               PopupMenuButton<AccessibilityDisplayMode>(
                 icon: const Icon(Icons.accessibility_new),
                 tooltip: 'Acessibilidade de Mesa',
+                padding: EdgeInsets.zero,
                 onSelected: (mode) =>
                     ref.read(ergonomicsProvider.notifier).setDisplayMode(mode),
                 itemBuilder: (context) => [

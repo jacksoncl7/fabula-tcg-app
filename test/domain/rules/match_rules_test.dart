@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fabula_tcg_app/core/constants/app_constants.dart';
 import 'package:fabula_tcg_app/core/utils/player_id.dart';
+import 'package:fabula_tcg_app/domain/entities/match_state.dart';
 import 'package:fabula_tcg_app/domain/rules/match_rules.dart';
 import 'package:fabula_tcg_app/domain/rules/resource_rules.dart';
 import 'package:fabula_tcg_app/domain/rules/territory_rules.dart';
@@ -25,9 +26,12 @@ void main() {
   });
 
   group('MatchNotifier - Initialization', () {
-    test('match starts at turn 1 with player 1 as active player', () {
+    test(
+        'match starts at turn 1 with player 1 as active player and twoPlayers mode',
+        () {
       expect(matchNotifier.state.turnNumber, 1);
       expect(matchNotifier.state.activePlayer, _p1);
+      expect(matchNotifier.state.controlMode, MatchControlMode.twoPlayers);
     });
   });
 
@@ -148,6 +152,117 @@ void main() {
           AppConstants.surroundingsResistance);
       expect(p1Territory.state.bases.length, 5);
       expect(p2Territory.state.bases.length, 5);
+    });
+
+    test('resetMatch preserves current controlMode when not overridden', () {
+      matchNotifier.toggleControlMode(
+        p1Resource: p1Resource,
+        p2Resource: p2Resource,
+        p1Territory: p1Territory,
+        p2Territory: p2Territory,
+      );
+      matchNotifier.advanceTurn(p1Resource: p1Resource, p2Resource: p2Resource);
+      expect(matchNotifier.state.turnNumber, 2);
+      expect(matchNotifier.state.controlMode, MatchControlMode.singlePlayer);
+
+      matchNotifier.resetMatch(
+        p1Resource: p1Resource,
+        p2Resource: p2Resource,
+        p1Territory: p1Territory,
+        p2Territory: p2Territory,
+      );
+
+      expect(matchNotifier.state.turnNumber, 1);
+      expect(matchNotifier.state.controlMode, MatchControlMode.singlePlayer);
+    });
+  });
+
+  group('MatchNotifier - Single-Player Control Mode', () {
+    test(
+        'toggleControlMode switches twoPlayers -> singlePlayer and resets state',
+        () {
+      // Alter match, resources, and territories before switching
+      matchNotifier.advanceTurn(p1Resource: p1Resource, p2Resource: p2Resource);
+      matchNotifier.advanceTurn(p1Resource: p1Resource, p2Resource: p2Resource);
+      p1Resource.spendResources(2);
+      p2Resource.spendResources(1);
+      p1Territory.applyDamage(p1Territory.state.surroundings.first.id, 4);
+      p2Territory.applyDamage(p2Territory.state.surroundings.first.id, 3);
+
+      matchNotifier.toggleControlMode(
+        p1Resource: p1Resource,
+        p2Resource: p2Resource,
+        p1Territory: p1Territory,
+        p2Territory: p2Territory,
+      );
+
+      expect(matchNotifier.state.controlMode, MatchControlMode.singlePlayer);
+      expect(matchNotifier.state.turnNumber, 1);
+      expect(matchNotifier.state.activePlayer, _p1);
+      expect(p1Resource.state.turnNumber, 1);
+      expect(p1Resource.state.maxResources, AppConstants.initialMaxResources);
+      expect(
+          p1Resource.state.currentResources, AppConstants.initialMaxResources);
+      expect(p2Resource.state.turnNumber, 1);
+      expect(
+          p2Resource.state.currentResources, AppConstants.initialMaxResources);
+      expect(p1Territory.state.surroundings.first.currentResistance,
+          AppConstants.surroundingsResistance);
+      expect(p2Territory.state.surroundings.first.currentResistance,
+          AppConstants.surroundingsResistance);
+    });
+
+    test('advanceTurn in singlePlayer increments P1 turns directly up to cap',
+        () {
+      matchNotifier.toggleControlMode(
+        p1Resource: p1Resource,
+        p2Resource: p2Resource,
+        p1Territory: p1Territory,
+        p2Territory: p2Territory,
+      );
+
+      matchNotifier.advanceTurn(p1Resource: p1Resource, p2Resource: p2Resource);
+      expect(matchNotifier.state.turnNumber, 2);
+      expect(matchNotifier.state.activePlayer, _p1);
+      expect(p1Resource.state.turnNumber, 2);
+      expect(p1Resource.state.maxResources, 4);
+      expect(p1Resource.state.currentResources, 4);
+
+      matchNotifier.advanceTurn(p1Resource: p1Resource, p2Resource: p2Resource);
+      expect(matchNotifier.state.turnNumber, 3);
+      expect(p1Resource.state.maxResources, 6);
+    });
+
+    test(
+        'toggleControlMode switches singlePlayer -> twoPlayers and resets state',
+        () {
+      matchNotifier.toggleControlMode(
+        p1Resource: p1Resource,
+        p2Resource: p2Resource,
+        p1Territory: p1Territory,
+        p2Territory: p2Territory,
+      );
+      matchNotifier.advanceTurn(p1Resource: p1Resource, p2Resource: p2Resource);
+      p1Resource.spendResources(3);
+      p1Territory.applyDamage(p1Territory.state.surroundings.first.id, 5);
+
+      matchNotifier.toggleControlMode(
+        p1Resource: p1Resource,
+        p2Resource: p2Resource,
+        p1Territory: p1Territory,
+        p2Territory: p2Territory,
+      );
+
+      expect(matchNotifier.state.controlMode, MatchControlMode.twoPlayers);
+      expect(matchNotifier.state.turnNumber, 1);
+      expect(matchNotifier.state.activePlayer, _p1);
+      expect(p1Resource.state.turnNumber, 1);
+      expect(p1Resource.state.maxResources, AppConstants.initialMaxResources);
+      expect(
+          p1Resource.state.currentResources, AppConstants.initialMaxResources);
+      expect(p1Territory.state.surroundings.first.isDestroyed, isFalse);
+      expect(p1Territory.state.surroundings.first.currentResistance,
+          AppConstants.surroundingsResistance);
     });
   });
 }
